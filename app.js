@@ -366,14 +366,22 @@ function historyView(){
   <button class="btn danger smallbtn" data-action="void-tx" data-id="${t.id}" ${canVoid?"":"disabled"}>Void</button></div></td></tr>`;}).join("")}
   </tbody></table></div>`:'<div class="empty">Belum ada transaksi.</div>'}</section>`;
 }
-function voidTransaction(id){
+function voidTransaction(id,reason=""){
   const tx=state.transactions.find(t=>t.id===id), shift=activeShift();
   if(!tx||tx.status!=="Berhasil"||!shift||tx.shiftId!==shift.id||!sameDay(tx.createdAt))return toast("Void hanya pada shift dan hari yang sama.");
-  if(!confirm(`Void transaksi ${tx.code}? Stok dan poin akan dikembalikan.`))return;
+  if(!reason){
+    openModal(`${modalHead("Void Transaksi",`Kode ${tx.code} · ${esc(tx.employeeName)} · ${money(tx.total)}`)}
+    <form id="void-form" class="grid"><input type="hidden" name="id" value="${tx.id}">
+    <div class="field"><label>Alasan Void</label><input name="reason" required placeholder="Contoh: Simulasi void"></div>
+    <p class="muted">Stok dan poin transaksi ini akan dikembalikan.</p>
+    <div class="actions"><button type="button" class="btn secondary" data-action="close-modal">Batal</button><button class="btn danger">Void Transaksi</button></div></form>`);
+    setTimeout(()=>document.querySelector('#void-form input[name="reason"]')?.focus(),50);
+    return;
+  }
   tx.items.forEach(i=>{const p=outletProducts(tx.outletId).find(x=>x.id===i.productId); if(p)p.stock+=i.qty;});
   const member=state.members.find(m=>m.id===tx.memberId);
   if(member){ member.points=Math.max(0,member.points-(tx.pointsEarned||0)+(tx.pointsRedeemed||0)); }
-  tx.status="Void"; tx.voidAt=new Date().toISOString(); save(); render(); setRobo(`Transaksi ${tx.code} sudah di-Void.`,"sad"); toast("Transaksi berhasil di-Void.");
+  tx.status="Void"; tx.voidAt=new Date().toISOString(); tx.voidReason=reason; closeModal(); save(); render(); setRobo(`Transaksi ${tx.code} sudah di-Void.`,"sad"); toast("Transaksi berhasil di-Void.");
 }
 function expenseFormHtml(){
   return `<form id="expense-form" class="grid">
@@ -731,15 +739,21 @@ async function importProducts(file){
   products.forEach(p=>{if(!state.categories.some(c=>c.toLowerCase()===p.category.toLowerCase()))state.categories.push(p.category);});
   state.products[state.session.outletId]=products; save(); render(); toast(`Import berhasil: master outlet menjadi ${products.length} produk.`);
 }
-function attendance(employee,type){
-  const pin=prompt(`Masukkan PIN ${employee.name} untuk Absensi ${type}:`);
-  if(pin===null)return;
+function attendance(employee,type,pin=null){
+  if(pin===null){
+    openModal(`${modalHead(`Absensi ${type}`,employee.name)}
+    <form id="attendance-form" class="grid"><input type="hidden" name="employeeId" value="${employee.id}"><input type="hidden" name="type" value="${type}">
+    <div class="field"><label>PIN ${esc(employee.name)}</label><input name="pin" type="password" inputmode="numeric" autocomplete="off" required placeholder="Masukkan PIN"></div>
+    <div class="actions"><button type="button" class="btn secondary" data-action="close-modal">Batal</button><button class="btn">Simpan Absensi ${type}</button></div></form>`);
+    setTimeout(()=>document.querySelector('#attendance-form input[name="pin"]')?.focus(),50);
+    return;
+  }
   if(String(pin)!==String(employee.pin))return toast("PIN salah. Status tidak berubah.");
   const now=new Date().toISOString();
   if(type==="Masuk"){employee.status="Masuk";employee.lastIn=now;}
   else{employee.status="Libur";employee.lastOut=now;}
   state.attendance.push({id:uid("absensi"),employeeId:employee.id,employeeName:employee.name,branchId:employee.branchId,outletId:employee.outletId,type,time:now});
-  save(); render(); toast(`${employee.name} berhasil Absensi ${type}.`);
+  closeModal(); save(); render(); toast(`${employee.name} berhasil Absensi ${type}.`);
 }
 function printShiftReport(kind){
   const shift=activeShift(), bal=balances(shift), txs=shiftTransactions(shift).filter(t=>t.status==="Berhasil");
@@ -914,6 +928,11 @@ document.addEventListener("submit",async e=>{
       save(); render(); toast("Shift berhasil dibuka.");
     }
     else if(form.id==="expense-form")saveExpense(form);
+    else if(form.id==="attendance-form"){
+      const emp=state.employees.find(x=>x.id===String(data.get("employeeId")));
+      if(emp)attendance(emp,String(data.get("type")),String(data.get("pin")));
+    }
+    else if(form.id==="void-form")voidTransaction(String(data.get("id")),String(data.get("reason")).trim());
     else if(form.id==="product-form"){
       const values={name:String(data.get("name")).trim(),code:String(data.get("code")).trim(),cost:num(data.get("cost")),price:num(data.get("price")),
         stock:Math.trunc(num(data.get("stock"))),category:String(data.get("category")),status:String(data.get("status"))};
