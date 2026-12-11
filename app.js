@@ -32,7 +32,7 @@ let state = loadState();
 let ui = {
   authScreen: state.setupDone ? "login" : "setup", loginBranch:"", loginOutlet:"",
   search:"", searchVisible:false, employeeId:"", memberId:"", discountType:"persen", discountValue:0,
-  payType:"Tunai", payMethod:"Tunai", received:0, splitCash:0, splitMethod:"QR-GOPAY", redeemPoints:0,
+  payType:"Tunai", payMethod:"EDC-BRI", received:0, splitCash:0, splitMethod:"QR-GOPAY", redeemPoints:0,
   productTab:"master", editingProductId:"", editingMemberId:"", editingEmployeeId:"",
   reportTab:"Penjualan", reportFrom:"", reportTo:"", reportMethod:"Semua", reportStatus:"Semua",
   closeStep:0, closeCounts:{}, lastReceiptId:"", aiDraft:""
@@ -307,7 +307,7 @@ function checkout(){
     if(ui.received<payable)return toast("Uang diterima kurang dari total pembayaran.");
     payment={...payment,cash:payable,received:ui.received,change:ui.received-payable};
   }else if(ui.payType==="Non-Tunai"){
-    payment={...payment,nonCash:payable,nonCashMethod:ui.payMethod,received:payable};
+    payment={...payment,nonCash:payable,nonCashMethod:NON_CASH.includes(ui.payMethod)?ui.payMethod:"EDC-BRI",received:payable};
   }else{
     if(ui.splitCash<0||ui.splitCash>payable)return toast("Nominal tunai split tidak boleh melebihi sisa pembayaran. Tidak ada kembalian.");
     payment={...payment,cash:ui.splitCash,nonCash:payable-ui.splitCash,nonCashMethod:ui.splitMethod,received:payable,change:0};
@@ -371,7 +371,7 @@ function voidTransaction(id,reason=""){
   if(!tx||tx.status!=="Berhasil"||!shift||tx.shiftId!==shift.id||!sameDay(tx.createdAt))return toast("Void hanya pada shift dan hari yang sama.");
   if(!reason){
     openModal(`${modalHead("Void Transaksi",`Kode ${tx.code} · ${esc(tx.employeeName)} · ${money(tx.total)}`)}
-    <form id="void-form" class="grid"><input type="hidden" name="id" value="${tx.id}">
+    <form id="void-form" class="grid"><input type="hidden" name="txId" value="${tx.id}">
     <div class="field"><label>Alasan Void</label><input name="reason" required placeholder="Contoh: Simulasi void"></div>
     <p class="muted">Stok dan poin transaksi ini akan dikembalikan.</p>
     <div class="actions"><button type="button" class="btn secondary" data-action="close-modal">Batal</button><button class="btn danger">Void Transaksi</button></div></form>`);
@@ -932,7 +932,7 @@ document.addEventListener("submit",async e=>{
       const emp=state.employees.find(x=>x.id===String(data.get("employeeId")));
       if(emp)attendance(emp,String(data.get("type")),String(data.get("pin")));
     }
-    else if(form.id==="void-form")voidTransaction(String(data.get("id")),String(data.get("reason")).trim());
+    else if(form.id==="void-form")voidTransaction(String(data.get("txId")),String(data.get("reason")).trim());
     else if(form.id==="product-form"){
       const values={name:String(data.get("name")).trim(),code:String(data.get("code")).trim(),cost:num(data.get("cost")),price:num(data.get("price")),
         stock:Math.trunc(num(data.get("stock"))),category:String(data.get("category")),status:String(data.get("status"))};
