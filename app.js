@@ -2,6 +2,20 @@
 const STORAGE_KEY = "pos-robokasir-v1";
 const NON_CASH = ["EDC-BRI", "EDC-BCA", "QR-SPAY", "QR-GOPAY"];
 const TIER_RATE = { Silver: 0.05, Gold: 0.10, Platinum: 0.30 };
+const EXPENSE_CATEGORY_GUIDE = [
+  ["Biaya Personalia","Gaji, lembur, tunjangan, BPJS"],
+  ["Biaya Operasional","ATK, perlengkapan kantor, konsumsi"],
+  ["Biaya Transportasi","BBM, parkir, tol, perjalanan dinas"],
+  ["Biaya Pemeliharaan","Perbaikan mesin, kendaraan, gedung"],
+  ["Biaya Utilitas","Listrik, air, internet, telepon"],
+  ["Biaya Sewa","Sewa gedung, kendaraan, peralatan"],
+  ["Biaya Marketing","Iklan, promosi, sponsorship"],
+  ["Biaya Administrasi","Materai, perizinan, administrasi bank"],
+  ["Biaya Logistik","Pengiriman, ekspedisi, bongkar muat"],
+  ["Biaya Pajak","PPh dan pajak terkait perusahaan"],
+  ["Biaya Keuangan","Bunga pinjaman dan biaya pendanaan"],
+  ["Biaya Lain-lain","Pengeluaran insidental lainnya"]
+];
 const $ = (s, r=document) => r.querySelector(s);
 const $$ = (s, r=document) => [...r.querySelectorAll(s)];
 const uid = (p="id") => `${p}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2,8)}`;
@@ -17,7 +31,7 @@ function defaultState(){
   return {
     setupDone:false, branches:[], outlets:[], session:null, mode:"admin", view:"dashboard",
     categories:["Minuman","Makanan","Sembako","Perawatan","Tanpa Kategori"],
-    expenseCategories:["Parkir","Beli ATK","Transportasi","Perlengkapan Outlet","Lainnya"],
+    expenseCategories:EXPENSE_CATEGORY_GUIDE.map(x=>x[0]),
     products:{}, employees:[], members:[
       {id:"member-1",code:"MBR001",name:"Sari",phone:"081234567890",tier:"Gold",points:37500,pointsYear:new Date().getFullYear(),status:"Aktif"},
       {id:"member-2",code:"MBR002",name:"Budi Santoso",phone:"081298765432",tier:"Silver",points:12500,pointsYear:new Date().getFullYear(),status:"Aktif"},
@@ -35,7 +49,7 @@ let ui = {
   payType:"Tunai", payMethod:"EDC-BRI", received:0, splitCash:0, splitMethod:"QR-GOPAY", redeemPoints:0,
   productTab:"master", editingProductId:"", editingMemberId:"", editingEmployeeId:"",
   reportTab:"Penjualan", reportFrom:"", reportTo:"", reportMethod:"Semua", reportStatus:"Semua",
-  closeStep:0, closeCounts:{}, lastReceiptId:"", aiDraft:""
+  closeStep:0, closeCounts:{}, lastReceiptId:"", aiDraft:"", expenseDraft:{}, expenseReturnModal:false
 };
 function loadState(){
   try{
@@ -45,6 +59,9 @@ function loadState(){
     const merged = {...defaultState(), ...parsed};
     const year = new Date().getFullYear();
     merged.members = (merged.members||[]).map(m => m.pointsYear === year ? m : {...m,points:0,pointsYear:year});
+    const guideNames = EXPENSE_CATEGORY_GUIDE.map(x=>x[0]);
+    const customExpenseCategories = (merged.expenseCategories||[]).filter(c=>!guideNames.some(g=>g.toLowerCase()===String(c).toLowerCase()) && !["Parkir","Beli ATK","Transportasi","Perlengkapan Outlet","Lainnya"].includes(c));
+    merged.expenseCategories = [...guideNames, ...customExpenseCategories];
     return merged;
   }catch{ return defaultState(); }
 }
@@ -384,19 +401,45 @@ function voidTransaction(id,reason=""){
   tx.status="Void"; tx.voidAt=new Date().toISOString(); tx.voidReason=reason; closeModal(); save(); render(); setRobo(`Transaksi ${tx.code} sudah di-Void.`,"sad"); toast("Transaksi berhasil di-Void.");
 }
 function expenseFormHtml(){
+  const draft=ui.expenseDraft||{};
+  const employees=outletEmployees().filter(e=>e.status==="Masuk");
+  const selectedCategory=draft.category||state.expenseCategories[0]||"Biaya Lain-lain";
   return `<form id="expense-form" class="grid">
-    <div class="field"><label>Kategori Biaya</label><select name="category">${state.expenseCategories.map(c=>`<option>${esc(c)}</option>`).join("")}</select></div>
-    <div class="field"><label>Tambah Kategori Biaya Baru (opsional, berlaku semua outlet)</label><input name="newCategory" placeholder="Nama kategori baru"></div>
-    <div class="field"><label>Nominal Pembayaran</label><input name="amount" type="number" min="1" required placeholder="Contoh: 20000"></div>
-    <div class="field"><label>Biaya / Keterangan</label><textarea name="note" rows="3" placeholder="Keterangan pengeluaran"></textarea></div>
+    <div class="field"><label>Nama Karyawan</label><select name="employeeId" required>
+      <option value="">Pilih karyawan Masuk</option>
+      ${employees.map(e=>`<option value="${e.id}" ${draft.employeeId===e.id?"selected":""}>${esc(e.name)} — Masuk</option>`).join("")}
+    </select>${employees.length?"":'<small class="muted">Belum ada karyawan berstatus Masuk. Lakukan Absensi Masuk terlebih dahulu.</small>'}</div>
+    <div class="field"><label>Kategori Biaya</label><div class="actions"><select name="category" style="flex:1">${state.expenseCategories.map(c=>`<option ${c===selectedCategory?"selected":""}>${esc(c)}</option>`).join("")}</select>
+      <button type="button" class="btn secondary" data-action="expense-category-guide">Lihat Kategori</button></div></div>
+    <div class="field"><label>Tambah Kategori Biaya Baru (opsional, berlaku semua outlet)</label><input name="newCategory" value="${esc(draft.newCategory||"")}" placeholder="Nama kategori baru"></div>
+    <div class="field"><label>Nominal Pembayaran</label><input name="amount" type="number" min="1" required value="${esc(draft.amount||"")}" placeholder="Contoh: 20000"></div>
+    <div class="field"><label>Biaya / Keterangan</label><textarea name="note" rows="3" placeholder="Keterangan pengeluaran">${esc(draft.note||"")}</textarea></div>
     <div class="field"><label>Lampiran</label><input name="attachment" type="file" accept="image/*,.pdf"></div>
     <button class="btn">Simpan Pengeluaran</button></form>`;
+}
+function captureExpenseDraft(){
+  const form=$("#expense-form"); if(!form)return;
+  const data=new FormData(form);
+  ui.expenseDraft={employeeId:String(data.get("employeeId")||""),category:String(data.get("category")||""),newCategory:String(data.get("newCategory")||""),amount:String(data.get("amount")||""),note:String(data.get("note")||"")};
+  ui.expenseReturnModal=Boolean(form.closest(".modal"));
+}
+function returnToExpenseForm(){
+  if(ui.expenseReturnModal)openModal(`${modalHead("Pengeluaran Kasir","Nama Karyawan · Kategori Biaya · Nominal Pembayaran · Biaya · Lampiran")}${expenseFormHtml()}`);
+  else{closeModal();render();}
+}
+function expenseCategoryGuideHtml(){
+  return `${modalHead("Kategori Biaya","Klik Pilih untuk memakai kategori pada pengeluaran.")}
+  <div class="table-wrap"><table><thead><tr><th>No.</th><th>Kategori</th><th>Contoh Pengeluaran</th><th>Aksi</th></tr></thead><tbody>
+  ${EXPENSE_CATEGORY_GUIDE.map((x,i)=>`<tr><td>${i+1}</td><td><strong>${esc(x[0])}</strong></td><td>${esc(x[1])}</td>
+  <td><button type="button" class="btn smallbtn" data-action="expense-category-pick" data-category="${esc(x[0])}">Pilih</button></td></tr>`).join("")}
+  </tbody></table></div>
+  <button type="button" class="btn secondary block mt" data-action="expense-category-back">Kembali ke Form Pengeluaran</button>`;
 }
 function expenseView(){
   const rows=state.expenses.filter(e=>e.outletId===state.session.outletId).slice().reverse();
   return `<div class="grid grid2"><section class="card"><h2>Catat Pengeluaran</h2><p class="muted">Kolom mengikuti Accurate POS Indonesia. Pengeluaran tunai mengurangi Saldo Tunai.</p>${expenseFormHtml()}</section>
-  <section class="card"><h2>Pengeluaran Outlet</h2>${rows.length?`<div class="table-wrap"><table><thead><tr><th>Waktu</th><th>Kategori Biaya</th><th class="num">Nominal</th><th>Biaya</th><th>Lampiran</th><th>Aksi</th></tr></thead><tbody>
-  ${rows.map(e=>`<tr><td>${fmtDate(e.createdAt)}</td><td>${esc(e.category)}</td><td class="num">${money(e.amount)}</td><td>${esc(e.note||"-")}</td><td>${esc(e.attachmentName||"-")}</td>
+  <section class="card"><h2>Pengeluaran Outlet</h2>${rows.length?`<div class="table-wrap"><table><thead><tr><th>Waktu</th><th>Karyawan</th><th>Kategori Biaya</th><th class="num">Nominal</th><th>Biaya</th><th>Lampiran</th><th>Aksi</th></tr></thead><tbody>
+  ${rows.map(e=>`<tr><td>${fmtDate(e.createdAt)}</td><td>${esc(e.employeeName||e.inputBy||"-")}</td><td>${esc(e.category)}</td><td class="num">${money(e.amount)}</td><td>${esc(e.note||"-")}</td><td>${esc(e.attachmentName||"-")}</td>
   <td><button class="btn danger smallbtn" data-action="delete-expense" data-id="${e.id}">Hapus</button></td></tr>`).join("")}</tbody></table></div>`:'<div class="empty">Belum ada pengeluaran.</div>'}</section></div>`;
 }
 function saveExpense(form){
@@ -407,10 +450,12 @@ function saveExpense(form){
     category=existing||newCategory; if(!existing)state.expenseCategories.push(newCategory);
   }
   const amount=num(data.get("amount")); if(amount<=0)return toast("Nominal Pembayaran harus lebih dari nol.");
+  const employee=outletEmployees().find(e=>e.id===String(data.get("employeeId"))&&e.status==="Masuk");
+  if(!employee)return toast("Pilih nama karyawan yang berstatus Masuk.");
   const file=form.querySelector('input[name="attachment"]')?.files?.[0];
   const expense={id:uid("pengeluaran"),createdAt:new Date().toISOString(),branchId:state.session.branchId,outletId:state.session.outletId,
-    shiftId:activeShift()?.id||"",category,amount,note:String(data.get("note")||""),attachmentName:file?.name||"",method:"Tunai",inputBy:currentOutlet()?.head||""};
-  state.expenses.push(expense); save(); closeModal(); render(); setRobo("Pengeluaran tercatat dan Saldo Tunai berkurang.","wave"); toast("Pengeluaran tersimpan.");
+    shiftId:activeShift()?.id||"",category,amount,note:String(data.get("note")||""),attachmentName:file?.name||"",method:"Tunai",employeeId:employee.id,employeeName:employee.name,inputBy:employee.name};
+  state.expenses.push(expense); ui.expenseDraft={}; save(); closeModal(); render(); setRobo("Pengeluaran tercatat dan Saldo Tunai berkurang.","wave"); toast("Pengeluaran tersimpan.");
 }
 
 function productView(){
@@ -621,7 +666,7 @@ function answerAI(raw){
   }
   if(q.includes("pengeluaran")){
     const rows=state.expenses.filter(e=>e.outletId===state.session.outletId).slice().reverse().slice(0,10);
-    return rows.length?`<strong>Pengeluaran terbaru</strong><br>${rows.map(e=>`${fmtDate(e.createdAt)} · ${esc(e.category)} · <strong>${money(e.amount)}</strong> · ${esc(e.note||"-")}`).join("<br>")}`:"Belum ada pengeluaran.";
+    return rows.length?`<strong>Pengeluaran terbaru</strong><br>${rows.map(e=>`${fmtDate(e.createdAt)} · ${esc(e.employeeName||e.inputBy||"-")} · ${esc(e.category)} · <strong>${money(e.amount)}</strong> · ${esc(e.note||"-")}`).join("<br>")}`:"Belum ada pengeluaran.";
   }
   if(q.includes("void")){
     const rows=outletTransactions().filter(t=>t.status==="Void").slice().reverse();
@@ -813,7 +858,10 @@ document.addEventListener("click",e=>{
   }
   else if(action==="copy-digital"){navigator.clipboard?.writeText(el.dataset.text);toast("Teks struk disalin.");}
   else if(action==="void-tx")voidTransaction(el.dataset.id);
-  else if(action==="expense-modal")openModal(`${modalHead("Pengeluaran Kasir","Kategori Biaya · Nominal Pembayaran · Biaya · Lampiran")}${expenseFormHtml()}`);
+  else if(action==="expense-modal"){ui.expenseDraft={};openModal(`${modalHead("Pengeluaran Kasir","Nama Karyawan · Kategori Biaya · Nominal Pembayaran · Biaya · Lampiran")}${expenseFormHtml()}`);}
+  else if(action==="expense-category-guide"){captureExpenseDraft();openModal(expenseCategoryGuideHtml(),true);}
+  else if(action==="expense-category-pick"){ui.expenseDraft={...(ui.expenseDraft||{}),category:el.dataset.category,newCategory:""};returnToExpenseForm();}
+  else if(action==="expense-category-back")returnToExpenseForm();
   else if(action==="delete-expense"){if(confirm("Hapus pengeluaran ini? Saldo Tunai akan berubah.")){state.expenses=state.expenses.filter(x=>x.id!==el.dataset.id);save();render();}}
   else if(action==="product-tab"){ui.productTab=el.dataset.tab;render();}
   else if(action==="edit-product"){ui.editingProductId=el.dataset.id;ui.productTab="master";render();window.scrollTo({top:0,behavior:"smooth"});}

@@ -50,7 +50,7 @@ Data contoh mencakup Cabang Jakarta dan Bandung, tiga outlet, produk per outlet,
 - Setelah Bayar: Kirim Digital atau Cetak Struk 80 mm; kode transaksi acak 6 huruf-angka.
 - Member Silver 5%, Gold 10%, Platinum 30%; 1 poin = Rp1; tukar hanya kelipatan 25.000; transaksi diskon/tukar poin tidak mendapat poin baru; reset poin tahunan.
 - Riwayat transaksi dan Void hanya pada shift serta hari yang sama.
-- Pengeluaran mengikuti kolom Accurate POS Indonesia: Kategori Biaya, Nominal Pembayaran, Biaya/keterangan, Lampiran. Kasir dapat menambah Kategori Biaya untuk semua outlet; pengeluaran tunai mengurangi Saldo Tunai.
+- Pengeluaran memiliki pilihan Nama Karyawan berstatus Masuk dan mengikuti kolom Accurate POS Indonesia: Kategori Biaya, Nominal Pembayaran, Biaya/keterangan, Lampiran. Tombol Lihat Kategori membuka pop-up 12 kategori biaya beserta contoh pengeluaran dan tombol Pilih. Kasir dapat menambah Kategori Biaya untuk semua outlet; pengeluaran tunai mengurangi Saldo Tunai.
 - Shift manual dengan modal awal wajib, Tutup Kasir nominal tunai/non-tunai, Cetak Penjualan Produk, Cetak Omset, lalu Absensi Karyawan Pulang dengan PIN sampai semua Masuk menjadi Libur.
 - Master karyawan Shift 1, Nama Karyawan, Cabang, Outlet, PIN, Status; absensi masuk/pulang.
 - Laporan Penjualan, Pembayaran, Barang & Laba, Member & Poin, dan Void dengan filter dasar serta ekspor CSV/cetak.
